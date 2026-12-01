@@ -99,6 +99,7 @@ figure, so it maps to no figure above.
 
 | Stage | Script |
 |---|---|
+| Preprocessing: DICOM to 1024x384 TAR shards | `experiments/dicom_to_tar_shards.py` |
 | Degradation operators, 5 types x 6 severities | `experiments/degradations.py` |
 | Evaluation: degrade, infer, compute metrics per variant | `experiments/evaluate_degradations.py` |
 | Aggregate into per-condition metrics | `experiments/analyze_degradation_results.py` |
