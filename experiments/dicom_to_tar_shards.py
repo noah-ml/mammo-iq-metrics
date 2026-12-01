@@ -39,9 +39,6 @@ Each TAR shard contains pairs:
   <image_id>.npy   — float32 ndarray (target_size × target_size)
   <image_id>.json  — metadata dict (image_id, study_id, label, split, …)
 
-Label scheme (BI-RADS):
-  1, 2, 3, 4  →  0  (negative / probably benign)
-  5           →  1  (positive / highly suggestive of malignancy)
 
 Usage
 -----
