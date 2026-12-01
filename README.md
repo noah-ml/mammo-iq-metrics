@@ -173,6 +173,7 @@ metric changes are attributable to the degradation.
 │   ├── run_batch.py        #   stratified 50-sample batch pipeline
 │   └── compute_iqms_full_dataset.py
 ├── experiments/            # the code behind the reported results
+│   ├── dicom_to_tar_shards.py     # DICOM -> preprocessed 1024x384 TAR shards
 │   ├── degradations.py     #   the five operators, six severities each
 │   ├── evaluate_degradations.py   # degrade, infer, measure, per variant
 │   ├── analyze_degradation_results.py
