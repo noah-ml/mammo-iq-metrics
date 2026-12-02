@@ -7,12 +7,17 @@ that were missing from master_splits_1024x384_5positive.csv.
 
 Result: all 20,000 VinDr-Mammo images with correct metadata for evaluate_degradations.py.
 Only reads DICOM headers (stop_before_pixels=True) — fast.
+
+The split column is the train/val/test split the models were trained on (see
+training_split), not the one inherited from the 5-positive table, which came from
+an earlier BI-RADS 5 run. label_45 and label_5 are derived from breast_birads.
 """
 
 import pydicom
 import pandas as pd
 import numpy as np
 from pathlib import Path
+from sklearn.model_selection import StratifiedShuffleSplit
 
 from paths import DATA_DIR, OUT_DIR
 from tqdm import tqdm
@@ -32,6 +37,9 @@ OUTPUT_CSV   = OUT_DIR / "master_splits_1024x384_complete.csv"
 TARGET_H = 1024
 TARGET_W = 384
 
+VAL_FRACTION = 0.2
+SEED = 42
+
 
 # ── Geometry (matches dicom_to_tar_shards.py) ─────────────────────────────────
 
@@ -43,6 +51,44 @@ def compute_geometry(orig_h: int, orig_w: int) -> dict:
     pad_right  = max(0, TARGET_W - resized_w)
     return dict(resized_height=resized_h, resized_width=resized_w,
                 pad_bottom=pad_bottom, pad_right=pad_right)
+
+
+# ── Split (matches the shards built by dicom_to_tar_shards.py) ────────────────
+
+def training_split(ann: pd.DataFrame) -> pd.Series:
+    """Map image_id to the split dicom_to_tar_shards.py drew for the training shards.
+
+    That run used --label-scheme standard --val-fraction 0.2 --seed 42. VinDr's test
+    studies stay test; its training studies are divided into train and val by study,
+    stratified on each study's BI-RADS 4/5 label, so no study spans two splits.
+    """
+    positive = ann["breast_birads"].isin(["BI-RADS 4", "BI-RADS 5"]).astype(int)
+    vindr_train = ann["split"] == "training"
+    study_label = positive[vindr_train].groupby(ann.loc[vindr_train, "study_id"]).max()
+    sss = StratifiedShuffleSplit(n_splits=1, test_size=VAL_FRACTION, random_state=SEED)
+    _, val_idx = next(sss.split(np.zeros(len(study_label)), study_label.to_numpy()))
+    val_studies = set(study_label.index[val_idx])
+    split = np.where(~vindr_train, "test",
+                     np.where(ann["study_id"].isin(val_studies), "val", "train"))
+    return pd.Series(split, index=ann["image_id"].to_numpy())
+
+
+def finalize(df: pd.DataFrame, ann: pd.DataFrame) -> pd.DataFrame:
+    """Set the training split and explicit labels, and drop the stale columns."""
+    df = df.copy()
+    df["split"] = df["image_id"].map(training_split(ann))
+    if df["split"].isna().any():
+        raise ValueError("images missing from breast-level_annotations.csv")
+    df["label_45"] = (df["breast_birads"] >= 4).astype(int)
+    df["label_5"] = (df["breast_birads"] >= 5).astype(int)
+    df = df.drop(columns=["label", "npy_path"])
+    front = ["image_id", "study_id", "split", "label_45", "label_5"]
+    return df[front + [c for c in df.columns if c not in front]]
+
+
+def save(df: pd.DataFrame) -> None:
+    df.to_csv(OUTPUT_CSV, index=False, lineterminator="\n")
+    print(f"\nSaved: {OUTPUT_CSV}")
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -61,7 +107,7 @@ def main():
 
     if b3_missing.empty:
         print("Nothing to add — CSV is already complete.")
-        df_existing.to_csv(OUTPUT_CSV, index=False)
+        save(finalize(df_existing, ann))
         return
 
     # Build new rows
@@ -88,15 +134,10 @@ def main():
 
         geom = compute_geometry(orig_h, orig_w)
 
-        # VinDr "testing" → "test"; "training" → "train"
-        # (val distinction doesn't matter: evaluate_degradations.py filters to test only)
-        vindr_split = str(row.get("split", "training")).strip().lower()
-        split = "test" if vindr_split == "test" else "train"
-
         new_rows.append({
             "image_id":       image_id,
             "study_id":       study_id,
-            "split":          split,
+            "split":          "",  # set for every row by finalize()
             "label":          0,
             "manufacturer":   manufacturer,
             "density":        str(row.get("breast_density", "")).strip(),
@@ -116,21 +157,18 @@ def main():
 
     # Combine and save
     df_new      = pd.DataFrame(new_rows, columns=df_existing.columns)
-    df_combined = pd.concat([df_existing, df_new], ignore_index=True)
+    df_combined = finalize(pd.concat([df_existing, df_new], ignore_index=True), ann)
 
     # Sanity checks
     print(f"\n{'='*50}")
     print(f"Total rows       : {len(df_combined):,}")
     print(f"\nbreast_birads distribution:")
     print(df_combined["breast_birads"].value_counts().sort_index().to_string())
-    print(f"\nsplit distribution:")
-    print(df_combined["split"].value_counts().to_string())
-    print(f"\nlabel distribution:")
-    print(df_combined["label"].value_counts().sort_index().to_string())
+    print(f"\nsplit distribution (images, BI-RADS 4/5 positives):")
+    print(df_combined.groupby("split")["label_45"].agg(["size", "sum"]).to_string())
     print(f"{'='*50}")
 
-    df_combined.to_csv(OUTPUT_CSV, index=False)
-    print(f"\nSaved: {OUTPUT_CSV}")
+    save(df_combined)
 
 
 if __name__ == "__main__":
