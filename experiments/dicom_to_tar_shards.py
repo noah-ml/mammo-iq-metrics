@@ -9,7 +9,7 @@ Full preprocessing pipeline per image:
   2. Percentile-normalise to [0, 1] on raw DICOM pixels (no black
      padding present yet, so this is equivalent to breast-pixel-only
      normalisation).
-  3. Flip R-laterality images horizontally — all breasts face left,
+  3. Flip R-laterality images horizontally: all breasts face left,
      pectoral muscle on the right.
   4. Remove burned-in text annotations by zeroing every connected
      foreground component except the largest (the breast itself).
@@ -40,7 +40,7 @@ Each TAR shard contains pairs:
   <image_id>.json  — metadata dict (image_id, study_id, label, split, …)
 
 
-Usage
+Usage example
 -----
     python dicom_to_tar_shards.py \\
         --dicom-dir D:/Mammo/.../images \\
@@ -87,13 +87,13 @@ from tqdm import tqdm
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 VINDR_ROOT = Path(
-    r"D:\Mammo\vindr-mammo-a-large-scale-benchmark-dataset-for-computer-aided-detection-and-diagnosis-in-full-field-digital-mammography-1.0.0"
+    r"..."
 )
 HERE = Path(__file__).resolve().parent
 
 # Two supported label schemes selectable via --label-scheme:
-#   "strict"  — only BI-RADS 5 is positive (Kheiron/MammoNet style)
-#   "standard" — BI-RADS 4+5 are positive (cleaner decision boundary)
+#   "strict": only BI-RADS 5 is positive (Kheiron/MammoNet style)
+#   "standard": BI-RADS 4+5 are positive (cleaner decision boundary)
 LABEL_SCHEMES: dict[str, dict[str, int | None]] = {
     "strict": {
         "BI-RADS 1": 0,
