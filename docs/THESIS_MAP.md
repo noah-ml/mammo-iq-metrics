@@ -169,18 +169,30 @@ The prediction tables ship complete, including `label_45`, `label_5`, `density` 
 `manufacturer`, so no join is needed. `reproduce/join_labels.py` remains available for tables
 that lack them, and it also documents how `label_45` is derived: BI-RADS 4 or 5 against 1 to 3.
 
-The split manifest is in the data record and can also be regenerated deterministically with
-`experiments/build_complete_splits_csv.py` (`StratifiedShuffleSplit`, seed 42, stratified on
-label and manufacturer). Checksums for the two frozen tables:
+The split manifest is in the data record. Its split is the one the training shards were built
+with: `experiments/dicom_to_tar_shards.py` (`--label-scheme standard --val-fraction 0.2 --seed 42`)
+keeps the VinDr-Mammo test split and divides the VinDr training studies into training and
+validation by study, with `StratifiedShuffleSplit` on each study's BI-RADS 4 or 5 label, so no
+study spans two splits. `experiments/build_complete_splits_csv.py` regenerates the table
+deterministically, byte for byte. Checksums for the two frozen tables:
 
 | File | SHA-256 |
 |---|---|
-| `master_splits_1024x384_complete.csv` | `e8ef4f7c56797e1913281aff39b392b378df63f003a6235922e05b2c255a1b8f` |
+| `master_splits_1024x384_complete.csv` | `60af2a7c6f992141d60382e63e741aed24f8bb1b0caa8f21b89ea2f299718612` |
 | `lesion_roi_lookup_1024x384.csv` | `00e91c288dd49e951e2dc53d90aac7cfcd93e3e948e9678102de225bdfc0bb46` |
 
 The split is 12,800 training, 3,200 validation and 4,000 test images over 20,000 images and
 5,000 studies, with 630, 160 and 198 positives respectively. The mammograms themselves come from
 PhysioNet under credentialed access and are not redistributed.
+
+Version 1.0.0 of the data record holds an older copy of the split manifest
+(`e8ef4f7c…`) whose `split` and `label` columns came from an earlier BI-RADS 5 run: 14,464
+training, 1,536 validation and 4,000 test images, with `label` positive for BI-RADS 5 only. The
+test split is identical, and no reported result reads those two columns (evaluation and the
+validation predictions take the split from the shard manifest and the labels from
+`breast_birads`), but 4,008 of the 16,000 training and validation images are assigned
+differently. Use version 1.1.0 or later, which carries the split above and explicit `label_45` and
+`label_5` columns.
 
 ---
 
